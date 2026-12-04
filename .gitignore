@@ -1,0 +1,31 @@
+# Node
+node_modules/
+dist/
+.expo/
+web/dist/
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Laravel
+backend/vendor/
+backend/storage/logs/*
+backend/bootstrap/cache/*
+backend/.env
+
+# Mobile
+mobile/node_modules/
+mobile/.expo/
+mobile/.env
+
+# Web
+web/node_modules/
+web/.env
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
