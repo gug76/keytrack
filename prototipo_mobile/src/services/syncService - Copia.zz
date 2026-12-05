@@ -1,0 +1,67 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase } from './supabase'; // Rimosso spazio
+import { KeyEvent } from '../store/useStore'; // Rimosso useStore se inutilizzato qui
+
+export const syncEventsToCloud = async () => {
+  try {
+    // 1. Recupero e parsing dei dati locali
+    const storedEventsStr = await AsyncStorage.getItem('offline_events');
+    if (!storedEventsStr) return;
+
+    let events: KeyEvent[] = JSON.parse(storedEventsStr);
+    const pendingEvents = events.filter(e => !e.synced);
+    if (pendingEvents.length === 0) return;
+
+    // 2. Recupero ID del dispositivo basato sul MAC address del primo evento pendiente
+    const { data: device, error: deviceError } = await supabase
+      .from('devices')
+      .select('id')
+      .eq('mac_address', pendingEvents[0].mac_address)
+      .single();
+
+    if (deviceError || !device) {
+      console.warn("Dispositivo non ancora registrato o non trovato.");
+      return;
+    }
+
+    // 3. Preparazione del payload per l'upsert
+    const insertPayload = pendingEvents.map(e => ({
+      device_id: device.id,
+      sequence_id: e.sequence_id,
+      event_type: e.event_type,
+      resulting_count: e.resulting_count,
+      device_timestamp: e.timestamp
+    }));
+
+    // 4. Invio eventi a Supabase (onConflict gestisce i duplicati)
+    const { error: upsertError } = await supabase
+      .from('key_events')
+      .upsert(insertPayload, { onConflict: 'device_id,sequence_id' }); // Spazi rimossi
+
+    if (upsertError) throw upsertError;
+
+    // 5. Prendi l'ultimo conteggio disponibile (il più recente della coda)
+    const latestCount = pendingEvents[pendingEvents.length - 1].resulting_count;
+
+    // 6. Aggiorna il totale sul dispositivo
+    const { error: updateError } = await supabase
+      .from('devices')
+      .update({ total_keys: latestCount })
+      .eq('id', device.id);
+
+    if (updateError) throw updateError;
+
+    // 7. Solo se TUTTE le operazioni remote sono riuscite, aggiorna AsyncStorage
+    const updatedEvents = events.map(e => 
+      pendingEvents.some(p => p.sequence_id === e.sequence_id) 
+        ? { ...e, synced: true } 
+        : e
+    );
+    
+    await AsyncStorage.setItem('offline_events', JSON.stringify(updatedEvents));
+    console.log(`Sincronizzati con successo ${pendingEvents.length} eventi.`);
+
+  } catch (error) {
+    console.error("Sync failed, will retry later:", error);
+  }
+};
