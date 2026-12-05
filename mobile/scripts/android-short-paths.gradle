@@ -1,0 +1,15 @@
+// Local Windows build: keep generated CMake/Prefab paths short for SDK Ninja 1.10.
+// Invoke with --init-script ../scripts/android-short-paths.gradle from android/.
+// This changes only build staging locations, not native sources or app behavior.
+gradle.beforeProject { project ->
+    ['com.android.application', 'com.android.library'].each { pluginId ->
+        project.plugins.withId(pluginId) {
+            project.extensions.getByName('androidComponents').finalizeDsl { android ->
+                def workspaceId = Integer.toHexString(project.rootProject.projectDir.path.hashCode())
+                def moduleId = Integer.toHexString(project.path.hashCode())
+                android.externalNativeBuild.cmake.buildStagingDirectory = new File(
+                    System.getProperty('java.io.tmpdir'), "kt-cxx/${workspaceId}/${moduleId}")
+            }
+        }
+    }
+}
